@@ -45,7 +45,7 @@ flowchart LR
 
 Each feature follows the same pattern: a **controller** (REST endpoints), a **service** (business rules and access checks), and **repositories/entities** (persistence through JPA).
 
-**Data storage.** Structured data lives in PostgreSQL: users, courses, content, attempts, grades, groups and events. The schema is defined by versioned Flyway migrations (`V1`–`V11`), and Hibernate only validates it. Submitted files are stored in SeaweedFS through the S3 protocol. The database keeps only the object key and metadata. If saving a submission fails after the upload, the uploaded file is deleted again, and when submissions are deleted later, a database trigger queues their files for removal by a scheduled cleanup job (`ObjectCleanup`).
+**Data storage.** Structured data lives in PostgreSQL: users, courses, content, attempts, grades, groups and events. The schema is defined by versioned Flyway migrations (`V1`–`V11`), and Hibernate only validates it. Submitted files are stored in SeaweedFS through the S3 protocol. The database keeps only the object key and metadata. If saving a submission fails after the upload, the uploaded file is deleted again, and when submissions are deleted later, a database trigger queues their files for removal by a scheduled cleanup job (`ObjectCleanup`). Locally, PostgreSQL and SeaweedFS run in Docker. Optionally, both can be replaced by Supabase (hosted PostgreSQL and Supabase Storage through its S3 API) by setting `POSTGRES_URL`, `POSTGRES_USER` and the `LMS_STORAGE_*` variables in `.env` (see `.env.example`). The code is the same in both cases.
 
 **Security.** Users log in with e-mail and password through Spring Security at `/api/login`, which creates a server-side session. CSRF protection is enabled, and the frontend fetches a token from `/api/csrf`. API clients that authenticate every request with HTTP Basic are exempt from CSRF, since browsers never attach the `Authorization` header automatically. Passwords are hashed with PBKDF2-HMAC-SHA256 (600 000 iterations). Authorisation is per course: the user's role in the course (teacher or student), and for group assignments their group membership, decides what they can read, change, submit or grade. The backend checks this on every request, not only in the UI.
 
@@ -87,7 +87,8 @@ Each feature follows the same pattern: a **controller** (REST endpoints), a **se
 | PBKDF2 | Password hashing |
 | Jakarta Bean Validation | Validating input such as registration and course data |
 | SeaweedFS | Object storage for submitted files |
-| AWS SDK for Java (S3) | Uploading, downloading and deleting files in SeaweedFS |
+| Supabase | Optional hosted alternative: PostgreSQL instead of the local database, and Supabase Storage (S3 API) instead of SeaweedFS |
+| AWS SDK for Java (S3) | Uploading, downloading and deleting files in SeaweedFS or Supabase Storage |
 | RabbitMQ, Spring AMQP | Publishing and consuming domain events |
 | React 19, TypeScript | Frontend |
 | Vite | Frontend dev server and production build |
@@ -181,7 +182,8 @@ Our new technology is **Flyway**, a tool for database migrations. Database migra
 **Partly implemented**
 - **Coding exercises** are an ordinary assignment with an optional link to a starter-code repository, and the code is handed in as a `.zip`. There is no separate content type, no submission straight from Git and no automatic test runs.
 - **Membership changes after submission:** access to a group submission follows *current* group membership. A student who leaves the group after it has submitted loses access to the group's submission and grade, and a student who joins later gains it. If the group is deleted, the submission stays with the student who uploaded it. There is no rule that locks a group after submission.
-- **Deployment:** CI builds and publishes the images, but deploying to a host is manual (`docker compose --profile app pull && docker compose --profile app up -d`). HTTPS is not set up, and secrets are set by hand in `.env`. 
+- **Deployment:** CI builds and publishes the images, but deploying to a host is manual (`docker compose --profile app pull && docker compose --profile app up -d`). HTTPS is not set up, and secrets are set by hand in `.env`.
+- **Supabase only with `spring-boot:run`:** `docker-compose.yml` sets `SPRING_DATASOURCE_URL` and `LMS_STORAGE_ENDPOINT` for the backend container, which override the Supabase variables. The Docker setup therefore always uses the local PostgreSQL and SeaweedFS. `POSTGRES_PASSWORD` is also shared between the local database and Supabase.
 
 
 ---
